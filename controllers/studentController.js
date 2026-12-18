@@ -42,7 +42,8 @@ const getStudentById = async (req, res) => {
 // Update a student by ID
 const updateStudent = async (req, res) => {
   try {
-    const student = await Student.findByIdAndUpdate(req.params.id, req.body, {
+    const { isDeleted, deletedAt, ...updates } = req.body;
+    const student = await Student.findByIdAndUpdate(req.params.id, updates, {
       new: true,
       runValidators: true,
     });
@@ -60,17 +61,104 @@ const updateStudent = async (req, res) => {
 };
 
 // Delete a student by ID
+// const deleteStudent = async (req, res) => {
+//   try {
+//     const student = await Student.findByIdAndDelete(req.params.id);
+//     if (!student) {
+//       return res
+//         .status(404)
+//         .json({ status: "fail", message: "Student not found" });
+//     }
+//     res.status(204).send();
+//   } catch (err) {
+//     res.status(400).json({ status: "fail", message: "Invalid student ID" });
+//   }
+// };
+
+// Soft delete by ID
+
 const deleteStudent = async (req, res) => {
   try {
-    const student = await Student.findByIdAndDelete(req.params.id);
+    const student = await Student.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        isDeleted: false,
+      },
+
+      { isDeleted: true, deletedAt: new Date() },
+      { new: true },
+    );
     if (!student) {
-      return res
-        .status(404)
-        .json({ status: "fail", message: "Student not found" });
+      return res.status(404).json({
+        status: "fail",
+        message: "No student found with this id",
+      });
     }
-    res.status(204).send();
+    res.status(200).json({
+      status: "success",
+      message: "Student soft-deleted successfully!",
+      data: { student },
+    });
   } catch (err) {
-    res.status(400).json({ status: "fail", message: "Invalid student ID" });
+    res.status(400).json({
+      status: "fail",
+      message: err.message,
+    });
+  }
+};
+// Student by name
+const getStudentsByname = async (req, res) => {
+  try {
+    const rawName = (req.query.name || req.params.name || "").trim();
+    if (!rawName) {
+      return res.status(404).json({
+        status: "fail",
+        message: "No students with that name",
+      });
+    }
+
+    const escapeName = rawName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+    const students = await Student.find({
+      name: { $regex: escapeName, $options: "i" },
+    });
+    res.status(200).json({
+      status: "success",
+      message: "Student found",
+      results: (await students).length,
+      data: { students },
+    });
+  } catch (err) {
+    res.status(400).json({
+      status: "fail",
+      message: err.message,
+    });
+  }
+};
+
+// Student by isActive status:
+
+const getStudentsByisActiveStatus = async (req, res) => {
+  try {
+    const rawActive = req.query.isActive;
+    if (rawActive !== "true" && rawActive !== "false") {
+      return res.status(400).json({
+        status: "fail",
+        message: "Status must be true or false",
+      });
+    }
+    const isActive = rawActive === "true";
+    const students = await Student.find({ isActive });
+    res.status(200).json({
+      status: "success",
+      results: students.length,
+      data: { students },
+    });
+  } catch (err) {
+    res.status(500).json({
+      status: "fail",
+      message: err.message,
+    });
   }
 };
 
@@ -80,4 +168,6 @@ module.exports = {
   getStudentById,
   updateStudent,
   deleteStudent,
+  getStudentsByname,
+  getStudentsByisActiveStatus,
 };
